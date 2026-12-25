@@ -1,4 +1,4 @@
-import smbus
+from smbus2 import SMBus
 import time
 
 class AM2320:
@@ -9,7 +9,7 @@ class AM2320:
             bus_number (int): I2C bus number (default: 1)
             address (int): I2C address of the sensor (default: 0x5C)
         """
-        self.bus = smbus.SMBus(bus_number)
+        self.bus = SMBus(bus_number)
         self.address = address
     
     def wake_up(self):

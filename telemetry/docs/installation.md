@@ -79,7 +79,7 @@ If you prefer to install manually:
 
 ## System Requirements
 
-- Python 3.7 or higher
+- Python 3.10 or higher
 - SQLite 3
 - For the AM2320 sensor: I2C interface enabled on your device
 - Network connectivity for API access
