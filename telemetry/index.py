@@ -3,9 +3,10 @@ import sys
 import time
 import argparse
 import logging
+import signal
 from multiprocessing import Process
 
-from config import DB_PATH, COLLECTION_INTERVAL
+from config import DB_PATH, COLLECTION_INTERVAL, USE_API_SUBMISSION, API_URL
 from db.init import initialize_db
 from collector import SensorCollector
 import api
@@ -22,12 +23,12 @@ logger = logging.getLogger('windy')
 
 def start_collector(interval):
     """Start the data collector process"""
-    collector = SensorCollector(DB_PATH, interval)
+    collector = SensorCollector(DB_PATH, interval, USE_API_SUBMISSION, API_URL)
     collector.start_collection()
 
 def start_api_server():
     """Start the Flask API server"""
-    api.app.run(debug=True, host='0.0.0.0', port=5000)
+    api.run_server()
 
 def main():
     """Main entry point for the weather telemetry system"""
@@ -56,20 +57,29 @@ def main():
         # Start the API server if requested
         if run_api:
             logger.info("Starting API server...")
-            api_process = Process(target=start_api_server)
+            api_process = Process(name="API server", target=start_api_server)
             api_process.start()
             processes.append(api_process)
 
         # Start the collector if requested
         if run_collector:
             logger.info(f"Starting data collector with interval {args.interval}s...")
-            collector_process = Process(target=start_collector, args=(args.interval,))
+            collector_process = Process(name="data collector", target=start_collector, args=(args.interval,))
             collector_process.start()
             processes.append(collector_process)
 
-        # Keep the main process running
-        while any(p.is_alive() for p in processes):
+        # Stop the processes above as well when this one is told to stop
+        signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
+
+        # Keep running while every process does. If one stops, exit with an error
+        # so that systemd restarts the service.
+        while all(p.is_alive() for p in processes):
             time.sleep(1)
+
+        for p in processes:
+            if not p.is_alive():
+                logger.error(f"The {p.name} stopped unexpectedly (exit code {p.exitcode})")
+        return 1
 
     except KeyboardInterrupt:
         logger.info("Shutting down...")
