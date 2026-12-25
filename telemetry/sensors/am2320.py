@@ -20,6 +20,21 @@ class AM2320:
             pass
         time.sleep(0.1)
     
+    @staticmethod
+    def _check_frame(data):
+        """Raise ValueError unless data is an intact reply to the read command."""
+        if len(data) != 8 or data[0] != 0x03 or data[1] != 0x04:
+            raise ValueError(f"unexpected reply: {bytes(data).hex(' ')}")
+        
+        # CRC-16/Modbus over the first six bytes, sent low byte first
+        crc = 0xFFFF
+        for byte in data[:6]:
+            crc ^= byte
+            for _ in range(8):
+                crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+        if crc != (data[7] << 8 | data[6]):
+            raise ValueError(f"checksum mismatch: {bytes(data).hex(' ')}")
+    
     def read_data(self):
         """Read temperature and humidity data from the sensor.
         
@@ -37,9 +52,14 @@ class AM2320:
             # Read data
             data = self.bus.read_i2c_block_data(self.address, 0x00, 8)
             
+            self._check_frame(data)
+            
             # Calculate temperature and humidity
             humidity = (data[2] << 8 | data[3]) / 10.0
-            temperature = (data[4] << 8 | data[5]) / 10.0
+            # Bit 15 is the sign, the other bits are the size (not two's complement)
+            temperature = ((data[4] & 0x7F) << 8 | data[5]) / 10.0
+            if data[4] & 0x80:
+                temperature = -temperature
             
             return temperature, humidity
         except Exception as e:
