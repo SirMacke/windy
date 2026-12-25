@@ -1,7 +1,8 @@
 from flask import Flask, request, jsonify
 import sqlite3
+import math
 import os
-from datetime import datetime
+from datetime import datetime, timezone
 from functools import wraps
 
 from config import DB_PATH, API_KEY, REQUIRE_API_KEY
@@ -9,6 +10,9 @@ from db.init import get_db_connection
 from db.data import get_latest_readings, get_readings_by_timerange, save_sensor_reading
 
 app = Flask(__name__)
+
+# Most readings one request for the latest readings can return
+MAX_LIMIT = 50000
 
 # Helper function for database connection
 def get_db():
@@ -46,12 +50,37 @@ def require_api_key(f):
         return f(*args, **kwargs)
     return decorated_function
 
+def parse_time(value):
+    """Convert an ISO 8601 time to the format SQLite stores: UTC, with a space before the time"""
+    # Python 3.10 does not accept the "Z" that JavaScript's toISOString() ends with
+    if value.endswith(('Z', 'z')):
+        value = value[:-1] + '+00:00'
+    time = datetime.fromisoformat(value)
+    if time.tzinfo is not None:
+        time = time.astimezone(timezone.utc).replace(tzinfo=None)
+    return time.isoformat(sep=' ')
+
+def parse_number(value):
+    """Convert a measured value to a float. Raises an error for anything but a finite number"""
+    if isinstance(value, bool):
+        raise TypeError("not a number")
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("not a finite number")
+    return number
+
 @app.route('/api/readings/latest', methods=['GET'])
 @with_db_connection
 def latest_readings(conn):
     """Get the latest sensor readings"""
-    limit = request.args.get('limit', 10, type=int)
     sensor_type = request.args.get('sensor_type')
+    
+    try:
+        limit = int(request.args.get('limit', 10))
+    except ValueError:
+        limit = 0
+    if not 1 <= limit <= MAX_LIMIT:
+        return jsonify({"error": f"limit must be a whole number from 1 to {MAX_LIMIT}"}), 400
     
     readings = get_latest_readings(conn, limit, sensor_type)
     return jsonify(readings)
@@ -67,20 +96,51 @@ def readings_by_range(conn):
     if not start_time or not end_time:
         return jsonify({"error": "start and end parameters are required"}), 400
     
+    try:
+        start_time = parse_time(start_time)
+        end_time = parse_time(end_time)
+    except (ValueError, OverflowError):
+        return jsonify({
+            "error": "start and end must be ISO 8601 times, such as 2023-04-06T12:00:00Z "
+                     "or 2023-04-06T14:00:00%2B02:00 (write + as %2B in a URL)"
+        }), 400
+    
     readings = get_readings_by_timerange(conn, start_time, end_time, sensor_type)
     return jsonify(readings)
+
+def is_text(value):
+    """Whether a value is text that the database can store"""
+    if not isinstance(value, str) or not value.strip():
+        return False
+    try:
+        value.encode()
+        return True
+    except UnicodeEncodeError:
+        return False
 
 @app.route('/api/readings/submit', methods=['POST'])
 @require_api_key
 @with_db_connection
 def submit_reading(conn):
     """Submit a new sensor reading (protected with API key)"""
-    data = request.json
+    data = request.get_json(silent=True)
     
-    if not data or 'sensor_type' not in data:
-        return jsonify({"error": "sensor_type is required"}), 400
+    if not isinstance(data, dict):
+        return jsonify({"error": "The body must be a JSON object, sent as application/json"}), 400
     
-    sensor_type = data.pop('sensor_type')
+    sensor_type = data.pop('sensor_type', None)
+    if not is_text(sensor_type):
+        return jsonify({"error": "sensor_type is required and must be text"}), 400
+    
+    for field in ('temperature', 'humidity', 'wind_speed', 'wind_direction'):
+        value = data.get(field)
+        # The wind direction is stored as text, so a name such as "NW" is fine
+        if value is None or (field == 'wind_direction' and is_text(value)):
+            continue
+        try:
+            data[field] = parse_number(value)
+        except (TypeError, ValueError, OverflowError):
+            return jsonify({"error": f"{field} must be a number"}), 400
     
     # Save the reading to the database
     reading_id = save_sensor_reading(conn, sensor_type, data)
@@ -112,7 +172,7 @@ def health_check():
     """Basic health check endpoint"""
     return jsonify({
         "status": "healthy",
-        "timestamp": datetime.now().isoformat()
+        "timestamp": datetime.now(timezone.utc).isoformat()
     })
 
 if __name__ == "__main__":

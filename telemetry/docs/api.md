@@ -27,6 +27,10 @@ X-API-Key: your_secret_api_key_here
 ?api_key=your_secret_api_key_here
 ```
 
+## Times
+
+All times are in UTC. Readings have the form `2023-04-06 15:30:45`. That text does not say it is UTC, so convert it yourself: in JavaScript, `new Date(timestamp.replace(' ', 'T') + 'Z')`.
+
 ## Endpoints
 
 ### Get Latest Readings
@@ -39,7 +43,7 @@ GET /api/readings/latest
 
 #### Parameters
 
-- `limit` (optional): Maximum number of readings to return (default: 10)
+- `limit` (optional): Maximum number of readings to return, from 1 to 50000 (default: 10)
 - `sensor_type` (optional): Filter by sensor type (e.g., "AM2320")
 
 #### Example Request
@@ -55,7 +59,7 @@ GET /api/readings/latest?limit=5&sensor_type=AM2320
   {
     "id": 42,
     "sensor_type": "AM2320",
-    "timestamp": "2023-04-06T15:30:45",
+    "timestamp": "2023-04-06 15:30:45",
     "temperature": 22.5,
     "humidity": 48.3,
     "wind_direction": null,
@@ -64,7 +68,7 @@ GET /api/readings/latest?limit=5&sensor_type=AM2320
   {
     "id": 41,
     "sensor_type": "AM2320",
-    "timestamp": "2023-04-06T15:29:45",
+    "timestamp": "2023-04-06 15:29:45",
     "temperature": 22.4,
     "humidity": 48.2,
     "wind_direction": null,
@@ -83,9 +87,11 @@ GET /api/readings/range
 
 #### Parameters
 
-- `start` (required): Start timestamp (ISO format)
-- `end` (required): End timestamp (ISO format)
+- `start` (required): Start time (ISO 8601)
+- `end` (required): End time (ISO 8601)
 - `sensor_type` (optional): Filter by sensor type
+
+`start` and `end` are included in the range. They are read as UTC unless they end with `Z` or an offset such as `+02:00`; in a URL, write the `+` as `%2B`. A date without a time means midnight. The range has no maximum, so ask for a long period in parts.
 
 #### Example Request
 
@@ -100,7 +106,7 @@ GET /api/readings/range?start=2023-04-06T00:00:00&end=2023-04-06T23:59:59&sensor
   {
     "id": 35,
     "sensor_type": "AM2320",
-    "timestamp": "2023-04-06T12:00:45",
+    "timestamp": "2023-04-06 12:00:45",
     "temperature": 21.5,
     "humidity": 47.3,
     "wind_direction": null,
@@ -109,7 +115,7 @@ GET /api/readings/range?start=2023-04-06T00:00:00&end=2023-04-06T23:59:59&sensor
   {
     "id": 36,
     "sensor_type": "AM2320",
-    "timestamp": "2023-04-06T12:01:45",
+    "timestamp": "2023-04-06 12:01:45",
     "temperature": 21.6,
     "humidity": 47.4,
     "wind_direction": null,
@@ -142,6 +148,8 @@ X-API-Key: your_secret_api_key_here
   "humidity": 60.5
 }
 ```
+
+`sensor_type` is required. The measured values are optional numbers: `temperature`, `humidity`, `wind_speed` and `wind_direction`. The wind direction can also be text, such as `"NW"`. The server sets the time.
 
 #### Example Response
 
@@ -177,7 +185,7 @@ GET /api/sensors
     "type": "AM2320",
     "location": "Indoor",
     "active": 1,
-    "added_at": "2023-04-05T14:25:33"
+    "added_at": "2023-04-05 14:25:33"
   }
 ]
 ```
@@ -195,7 +203,7 @@ GET /api/health
 ```json
 {
   "status": "healthy",
-  "timestamp": "2023-04-06T15:45:22"
+  "timestamp": "2023-04-06T15:45:22.123456+00:00"
 }
 ```
 
@@ -204,7 +212,7 @@ GET /api/health
 The API returns standard HTTP status codes:
 
 - 200: Success
-- 400: Bad Request (e.g., missing required parameters)
+- 400: Bad Request (e.g., a missing parameter, or a value that is not valid)
 - 401: Unauthorized (invalid or missing API key)
 - 404: Not Found
 - 500: Server Error

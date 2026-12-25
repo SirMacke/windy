@@ -25,6 +25,13 @@ def initialize_db(db_path):
     )
     ''')
     
+    # Without this, finding the latest readings means sorting the whole table.
+    # Also adds it to a database made by an older version.
+    cursor.execute('''
+    CREATE INDEX IF NOT EXISTS idx_sensor_readings_timestamp
+    ON sensor_readings (timestamp)
+    ''')
+    
     # Create sensors table to track available sensors
     cursor.execute('''
     CREATE TABLE IF NOT EXISTS sensors (
