@@ -41,6 +41,15 @@ cp .env.example .env
 python index.py
 ```
 
+## Tests
+
+The tests need no Raspberry Pi or sensors:
+
+```bash
+pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest
+```
+
 ## License
 
 [MIT License](LICENSE)
