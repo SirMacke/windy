@@ -4,7 +4,7 @@ import time
 import argparse
 import logging
 import signal
-from multiprocessing import Process
+from multiprocessing import Event, Process
 
 from config import DB_PATH, COLLECTION_INTERVAL, USE_API_SUBMISSION, API_URL
 from db.init import initialize_db
@@ -23,12 +23,14 @@ logger = logging.getLogger('windy')
 
 def start_collector(interval):
     """Start the data collector process"""
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
     collector = SensorCollector(DB_PATH, interval, USE_API_SUBMISSION, API_URL)
     collector.start_collection()
 
-def start_api_server():
-    """Start the Flask API server"""
-    api.run_server()
+def start_api_server(listening):
+    """Start the Flask API server and set the event once it listens"""
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)
+    api.run_server(on_listening=listening.set)
 
 def main():
     """Main entry point for the weather telemetry system"""
@@ -52,24 +54,29 @@ def main():
     run_collector = not args.api_only
 
     processes = []
+    listening = Event()
+
+    # Stop the processes below as well when this one is told to stop
+    signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 
     try:
         # Start the API server if requested
         if run_api:
             logger.info("Starting API server...")
-            api_process = Process(name="API server", target=start_api_server)
+            api_process = Process(name="API server", target=start_api_server, args=(listening,))
             api_process.start()
             processes.append(api_process)
+            # The collector reads the sensors as soon as it starts. Without this wait, every
+            # restart by systemd would save an extra reading while the port is taken.
+            while api_process.is_alive() and not listening.wait(0.2):
+                pass
 
         # Start the collector if requested
-        if run_collector:
+        if run_collector and (not run_api or listening.is_set()):
             logger.info(f"Starting data collector with interval {args.interval}s...")
             collector_process = Process(name="data collector", target=start_collector, args=(args.interval,))
             collector_process.start()
             processes.append(collector_process)
-
-        # Stop the processes above as well when this one is told to stop
-        signal.signal(signal.SIGTERM, lambda signum, frame: sys.exit(0))
 
         # Keep running while every process does. If one stops, exit with an error
         # so that systemd restarts the service.

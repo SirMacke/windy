@@ -1,4 +1,5 @@
 from flask import Flask, request, jsonify
+from werkzeug.serving import make_server
 import sqlite3
 import os
 from datetime import datetime
@@ -115,11 +116,15 @@ def health_check():
         "timestamp": datetime.now().isoformat()
     })
 
-def run_server():
-    """Serve the API on the configured address"""
+def run_server(on_listening=None):
+    """Serve the API on the configured address. Calls on_listening once it has the port."""
     # Never the debugger, whatever FLASK_DEBUG says: other devices can reach this server.
     # Its reloader would also start a second collector.
-    app.run(debug=False, use_reloader=False, host=API_HOST, port=API_PORT)
+    server = make_server(API_HOST, API_PORT, app, threaded=True)  # exits with 1 if the port is taken
+    server.log_startup()
+    if on_listening:
+        on_listening()
+    server.serve_forever()
 
 if __name__ == "__main__":
     run_server()

@@ -134,12 +134,13 @@ def test_exits_with_an_error_when_the_collector_dies(start):
     wait_for(lambda: group_is_gone(process.pid))
 
 
-def test_exits_with_an_error_when_the_api_cannot_start(start, port):
+def test_exits_with_an_error_and_no_reading_when_the_api_cannot_start(start, port, rows):
     with socket.socket() as other_program:
         other_program.bind(("127.0.0.1", port))
         other_program.listen()
         process = start()
         assert process.wait(TIMEOUT) == 1
+    assert rows() == 0  # systemd restarts it every 10 seconds
     wait_for(lambda: group_is_gone(process.pid))
 
 

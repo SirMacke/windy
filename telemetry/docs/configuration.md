@@ -128,7 +128,7 @@ FLASK_RUN_HOST=0.0.0.0  # Listen on all interfaces
 
 ### Remote Sensor Nodes
 
-Start these with `python index.py --collector-only`, or install them with `./install.sh --collector`.
+Start these with `python index.py --collector-only`, or install them with `bash install.sh --collector`.
 
 ```
 # Sensor node configuration
