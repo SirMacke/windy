@@ -130,6 +130,15 @@ def test_health_time_is_utc(client):
     assert client.get("/api/health").json["timestamp"].endswith("+00:00")
 
 
+def test_starts_without_the_index_when_it_cannot_be_built(db, day):
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP INDEX idx_sensor_readings_timestamp")
+        conn.execute("CREATE TABLE idx_sensor_readings_timestamp (x)")  # makes CREATE INDEX fail
+    assert initialize_db(db)
+    with sqlite3.connect(db) as conn:
+        assert save_sensor_reading(conn, "AM2320", {"temperature": 20.0})
+
+
 def test_index_is_added_to_an_existing_database(db, day):
     with sqlite3.connect(db) as conn:
         conn.execute("DROP INDEX idx_sensor_readings_timestamp")
