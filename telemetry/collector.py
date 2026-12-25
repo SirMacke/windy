@@ -1,12 +1,14 @@
 import time
-import os
 import importlib
 import logging
 from datetime import datetime
 import sys
 import requests  # Add for API submission option
 
-from config import DB_PATH, API_KEY, AM2320_BUS_NUMBER, AM2320_ADDRESS, WIND_SENSOR_ADDRESS
+from config import (
+    DB_PATH, API_KEY, AM2320_BUS_NUMBER, AM2320_ADDRESS, WIND_SENSOR_ADDRESS,
+    COLLECTION_INTERVAL, USE_API_SUBMISSION, API_URL
+)
 from db.init import get_db_connection, initialize_db
 from db.data import save_sensor_reading
 
@@ -19,6 +21,9 @@ logging.basicConfig(
     ]
 )
 logger = logging.getLogger('collector')
+
+# Seconds to wait for the API to accept a reading
+API_TIMEOUT = 10
 
 class SensorCollector:
     def __init__(self, db_path, interval=60, use_api=False, api_url="http://localhost:5000"):
@@ -54,27 +59,34 @@ class SensorCollector:
         
         for row in cursor.fetchall():
             sensor_type = row[1]  # type column
-            location = row[2]     # location column
 
-            try:
-                # Dynamically import the sensor module
-                module_path = f"sensors.{sensor_type.lower()}"
-                module = importlib.import_module(module_path)
-                
-                # Get the class with the same name as the sensor type
-                sensor_class = getattr(module, sensor_type)
-                
-                # Initialize the sensor
-                self.sensors[sensor_type] = {
-                    'instance': self._instantiate_sensor(sensor_class, sensor_type),
-                    'info': dict(zip([column[0] for column in cursor.description], row))
-                }
-                
-                logger.info(f"Loaded sensor: {sensor_type} at location: {location}")
-            except (ImportError, AttributeError) as e:
-                logger.error(f"Failed to load sensor {sensor_type}: {e}")
+            # The sensor itself is started by collect_data
+            self.sensors[sensor_type] = {
+                'instance': None,
+                'info': dict(zip([column[0] for column in cursor.description], row))
+            }
         
         conn.close()
+    
+    def _start_sensor(self, sensor_type):
+        """Start a sensor. Returns False if that fails, so that it is tried again next time"""
+        try:
+            # Dynamically import the sensor module
+            module_path = f"sensors.{sensor_type.lower()}"
+            module = importlib.import_module(module_path)
+            
+            # Get the class with the same name as the sensor type
+            sensor_class = getattr(module, sensor_type)
+            
+            # Initialize the sensor
+            sensor_info = self.sensors[sensor_type]
+            sensor_info['instance'] = self._instantiate_sensor(sensor_class, sensor_type)
+            
+            logger.info(f"Loaded sensor: {sensor_type} at location: {sensor_info['info']['location']}")
+            return True
+        except Exception as e:
+            logger.error(f"Failed to load sensor {sensor_type}, will try again: {e}")
+            return False
     
     def _instantiate_sensor(self, sensor_class, sensor_type):
         """Instantiate a sensor class with appropriate parameters"""
@@ -105,7 +117,8 @@ class SensorCollector:
             response = requests.post(
                 f"{self.api_url}/api/readings/submit", 
                 json=api_data, 
-                headers=headers
+                headers=headers,
+                timeout=API_TIMEOUT
             )
             
             # Check for successful submission
@@ -127,6 +140,9 @@ class SensorCollector:
             conn = get_db_connection(self.db_path)
         
         for sensor_type, sensor_info in self.sensors.items():
+            if sensor_info['instance'] is None and not self._start_sensor(sensor_type):
+                continue
+            
             try:
                 sensor = sensor_info['instance']
                 logger.info(f"Reading data from {sensor_type}")
@@ -211,15 +227,8 @@ class SensorCollector:
         logger.info("Stopping data collection")
 
 def main():
-    # Get collection interval from environment or use default
-    interval = int(os.getenv("COLLECTION_INTERVAL", 60))
-    
-    # Determine if using API for submissions
-    use_api = os.getenv("USE_API_SUBMISSION", "false").lower() == "true"
-    api_url = os.getenv("API_URL", "http://localhost:5000")
-    
     # Initialize collector
-    collector = SensorCollector(DB_PATH, interval, use_api, api_url)
+    collector = SensorCollector(DB_PATH, COLLECTION_INTERVAL, USE_API_SUBMISSION, API_URL)
     
     # Start collection
     collector.start_collection()

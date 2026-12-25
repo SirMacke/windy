@@ -21,3 +21,11 @@ WIND_SENSOR_LOCATION = os.getenv("WIND_SENSOR_LOCATION", "Default Location")
 # API security
 API_KEY = os.getenv("API_KEY", secrets.token_hex(16))
 REQUIRE_API_KEY = os.getenv("REQUIRE_API_KEY", "true").lower() == "true"
+
+# API server address
+API_HOST = os.getenv("FLASK_RUN_HOST") or "0.0.0.0"
+API_PORT = int(os.getenv("FLASK_RUN_PORT") or 5000)
+
+# API submission (for distributed sensors)
+USE_API_SUBMISSION = os.getenv("USE_API_SUBMISSION", "false").lower() == "true"
+API_URL = os.getenv("API_URL", "http://localhost:5000")

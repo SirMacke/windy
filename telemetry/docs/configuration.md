@@ -27,8 +27,6 @@ USE_API_SUBMISSION=false
 API_URL=http://localhost:5000
 
 # Flask API configuration
-FLASK_ENV=development
-FLASK_DEBUG=1
 FLASK_APP=api.py
 FLASK_RUN_PORT=5000
 FLASK_RUN_HOST=0.0.0.0
@@ -71,23 +69,18 @@ For setups where sensors are on different devices than the main database:
 
 - `USE_API_SUBMISSION`: Whether to use the API for data submission
   - Default: `false` (direct database access)
-  - Set to `true` on remote sensor devices
+  - Set to `true` on remote sensor devices, and start only the collector there (`--collector-only`)
+  - Readings are then sent to `API_URL` and not saved on the device. A reading that cannot be sent is lost
 
 - `API_URL`: URL of the API server
   - Default: `http://localhost:5000`
   - Change to the actual server address for remote sensors
+  - Must match the server's `FLASK_RUN_PORT`
 
 ## Flask API Configuration
 
-- `FLASK_ENV`: Flask environment (development or production)
-  - Use `development` for debugging
-  - Use `production` for deployment
-
-- `FLASK_DEBUG`: Enable/disable Flask debug mode
-  - Set to `0` for production
-
 - `FLASK_APP`: Flask application entry point
-  - Default: `api.py`
+  - Used only by the `flask` command (see below), not by `index.py`
   - Don't change unless restructuring the application
 
 - `FLASK_RUN_PORT`: Port for the Flask API server
@@ -97,6 +90,12 @@ For setups where sensors are on different devices than the main database:
 - `FLASK_RUN_HOST`: Host interface for the Flask API server
   - Default: `0.0.0.0` (all interfaces)
   - Set to `127.0.0.1` for local-only access
+
+`index.py` and `api.py` never start Flask's debugger, because it can let others on your network run code on the device. `FLASK_ENV` and `FLASK_DEBUG` have no effect on them, so you can remove those lines from an older `.env`. To debug the API while developing, run it for your own machine only:
+
+```bash
+flask run --debug --host 127.0.0.1
+```
 
 ## Command Line Options
 
@@ -128,6 +127,8 @@ FLASK_RUN_HOST=0.0.0.0  # Listen on all interfaces
 ```
 
 ### Remote Sensor Nodes
+
+Start these with `python index.py --collector-only`, or install them with `bash install.sh --collector`.
 
 ```
 # Sensor node configuration

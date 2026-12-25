@@ -178,4 +178,7 @@ The system is designed for easy extension:
 
 - **Reliability**
   - Power outages can cause data loss (mitigate with UPS)
-  - Network outages in distributed setups cause delayed data collection 
+  - In distributed setups, readings taken while the network or the server is down are lost
+  - A sensor that cannot be started is tried again at every collection; the other sensors keep working
+  - If the API server or the collector stops, `index.py` stops with an error so that systemd restarts it
+ 
