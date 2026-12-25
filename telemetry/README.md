@@ -26,8 +26,7 @@ git clone <repository-url>
 cd windy/telemetry
 
 # Run the installer script
-chmod +x install.sh
-./install.sh
+bash install.sh
 
 # Or install manually
 python -m venv .venv

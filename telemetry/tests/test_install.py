@@ -19,7 +19,11 @@ LOG = 'echo "$(basename "$0") $*" >> "$STUB_LOG"\n'
 STUBS = {
     "sleep": "",
     "loginctl": LOG + '[ "$FAIL" != linger ]\n',
-    "systemctl": LOG + 'case " $* " in *" $FAIL "*) exit 1 ;; esac\n',
+    # ENABLED lists the services of an earlier install, such as "user:windy-api.service"
+    "systemctl": 'if [[ " $* " == *" is-enabled "* ]]; then\n'
+    '    mode=system; [ "$1" != --user ] || mode=user\n'
+    '    [[ " $ENABLED " == *" $mode:${!#} "* ]]; exit\n'
+    "fi\n" + LOG + 'case " $* " in *" $FAIL "*) exit 1 ;; esac\n',
     # "sudo tee <file>" is how a system unit is written: keep its input, run nothing
     "sudo": LOG + 'if [ "$1" = tee ]; then cat > "$STUB_LOG.unit"; exit; fi\n'
     'case " $* " in *" $FAIL "*) exit 1 ;; esac\n',
@@ -60,7 +64,7 @@ class Project:
         path.write_text("#!/bin/bash\n" + body)
         path.chmod(0o755)
 
-    def install(self, *args, fail="", cwd=None):
+    def install(self, *args, fail="", cwd=None, enabled=""):
         self.log_file.write_text("")
         return subprocess.run(
             ["bash", str(self.dir / "install.sh"), *args],
@@ -69,6 +73,7 @@ class Project:
                 "HOME": str(self.home),
                 "PATH": f"{self.bin}:/usr/bin:/bin",
                 "FAIL": fail,
+                "ENABLED": enabled,
                 "STUB_LOG": str(self.log_file),
                 "STUB_VENV_PYTHON": str(self.venv_python),
             },
@@ -149,6 +154,26 @@ def test_system_install(project, tmp_path):
 
 
 @pytest.mark.parametrize(
+    "args, off, kept",
+    [
+        (["--all"], ["user:windy-collector", "user:windy-api", "system:windy-telemetry"], []),
+        (["--collector"], ["user:windy-telemetry", "system:windy-collector"], ["user:windy-api"]),
+        (["--api"], ["user:windy-telemetry", "system:windy-api"], ["user:windy-collector"]),
+        (["--system"], ["user:windy-telemetry", "system:windy-api"], ["system:windy-telemetry"]),
+    ],
+)
+def test_turns_off_earlier_services_that_do_the_same_work(project, args, off, kept):
+    enabled = " ".join(f"{service}.service" for service in off + kept)
+    result = project.install(*args, enabled=enabled)
+
+    assert result.returncode == 0, result.stderr
+    command = {"user": "systemctl --user", "system": "sudo systemctl"}
+    expected = {f"{command[mode]} disable --now {name}.service"
+                for mode, name in (service.split(":") for service in off)}
+    assert {line for line in project.log if " disable " in line} == expected
+
+
+@pytest.mark.parametrize(
     "args, fail",
     [
         ([], "venv"),
@@ -197,12 +222,13 @@ def test_refuses_to_run_as_root(project):
     assert project.log == []
 
 
-def test_refuses_a_folder_systemd_would_misread(project):
-    moved = project.home / "100%"
+@pytest.mark.parametrize("name", ["100%", "pi's"])
+def test_refuses_a_folder_systemd_would_misread(project, name):
+    moved = project.home / name
     project.dir.rename(moved)
     project.dir = moved
     result = project.install()
 
     assert result.returncode != 0
-    assert "100%" in result.stderr
+    assert name in result.stderr
     assert project.log == []

@@ -10,31 +10,30 @@ The easiest way to install is using the provided script:
 # Navigate to the project directory
 cd windy/telemetry
 
-# Make the script executable
-chmod +x install.sh
-
 # Run the installer (user mode, all components)
-./install.sh
+bash install.sh
 ```
 
 Run it as the user the service should run as, not as root. It sets up the Python environment, creates `.env` with a random API key, then installs and starts the service. It also turns on lingering for your user (`loginctl enable-linger`), so that the service starts at boot and keeps running after you log out. If a step fails, the script stops and exits with an error.
 
-The service runs from the folder the project is in. If you move the project or update it, run the script again.
+The service runs from the folder the project is in. If you move the project or update it, run the script again. If `git pull` refuses to update because of local changes to `install.sh` (an earlier version of this guide used `chmod +x`), run `git checkout install.sh` first.
+
+Only one install collects at a time: if you switch between these options, the script turns off the services from the earlier install that would do the same work. `--collector` and `--api` can be used together.
 
 The install script supports several options:
 
 ```bash
 # Install as a system service (asks for sudo, still runs as your user)
-./install.sh --system
+bash install.sh --system
 
 # Install only the collector component
-./install.sh --collector
+bash install.sh --collector
 
 # Install only the API component
-./install.sh --api
+bash install.sh --api
 
 # Install system-wide, collector only
-./install.sh --system --collector
+bash install.sh --system --collector
 ```
 
 ## Manual Installation

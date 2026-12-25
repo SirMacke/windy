@@ -49,8 +49,8 @@ fi
 cd "$(dirname "${BASH_SOURCE[0]}")"
 PROJECT_DIR=$(pwd)
 case $PROJECT_DIR in
-    *[\"\\\$%\&\|]*)
-        echo "Move the project to a folder without \" \\ \$ % & or | in its path: $PROJECT_DIR" >&2
+    *[\"\'\\\$%\&\|]*)
+        echo "Move the project to a folder without \" ' \\ \$ % & or | in its path: $PROJECT_DIR" >&2
         exit 1
         ;;
 esac
@@ -102,6 +102,35 @@ else
     mkdir -p ~/.config/systemd/user
     # A user service always runs as its own user, so it needs no User= line
     render_service -e "/^User=/d" -e "s|@TARGET@|default.target|" > ~/.config/systemd/user/"$SERVICE"
+fi
+
+# Turn off services from an earlier install that would do the same work next to this one
+turn_off() {  # turn_off <command to ask with> <command to change with> <service>...
+    local ask=$1 change=$2 old
+    shift 2
+    for old in "$@"; do
+        if $ask is-enabled --quiet "$old" 2> /dev/null; then
+            echo "Turning off $old from an earlier install ($change)..."
+            $change disable --now "$old"
+        fi
+    done
+}
+SAME_WORK=(windy-telemetry.service)
+if [ "$COMPONENT" = "all" ]; then
+    SAME_WORK+=(windy-collector.service windy-api.service)
+else
+    SAME_WORK+=("$SERVICE")
+fi
+OTHERS=()
+for name in "${SAME_WORK[@]}"; do
+    [ "$name" = "$SERVICE" ] || OTHERS+=("$name")
+done
+if $SYSTEM_WIDE; then
+    turn_off "systemctl" "sudo systemctl" "${OTHERS[@]}"
+    turn_off "systemctl --user" "systemctl --user" "${SAME_WORK[@]}"
+else
+    turn_off "systemctl --user" "systemctl --user" "${OTHERS[@]}"
+    turn_off "systemctl" "sudo systemctl" "${SAME_WORK[@]}"
 fi
 
 $SYSTEMCTL daemon-reload
