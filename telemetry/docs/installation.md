@@ -10,27 +10,30 @@ The easiest way to install is using the provided script:
 # Navigate to the project directory
 cd windy/telemetry
 
-# Make the script executable
-chmod +x install.sh
-
 # Run the installer (user mode, all components)
-./install.sh
+bash install.sh
 ```
+
+Run it as the user the service should run as, not as root. It sets up the Python environment, creates `.env` with a random API key, then installs and starts the service. It also turns on lingering for your user (`loginctl enable-linger`), so that the service starts at boot and keeps running after you log out. If a step fails, the script stops and exits with an error.
+
+The service runs from the folder the project is in. If you move the project or update it, run the script again. If `git pull` refuses to update because of local changes to `install.sh` (an earlier version of this guide used `chmod +x`), run `git checkout install.sh` first.
+
+Only one install collects at a time: if you switch between these options, the script turns off the services from the earlier install that would do the same work. `--collector` and `--api` can be used together.
 
 The install script supports several options:
 
 ```bash
-# Install for all users (system-wide)
-./install.sh --system
+# Install as a system service (asks for sudo, still runs as your user)
+bash install.sh --system
 
 # Install only the collector component
-./install.sh --collector
+bash install.sh --collector
 
 # Install only the API component
-./install.sh --api
+bash install.sh --api
 
 # Install system-wide, collector only
-./install.sh --system --collector
+bash install.sh --system --collector
 ```
 
 ## Manual Installation
@@ -55,26 +58,9 @@ If you prefer to install manually:
    cp .env.example .env
    ```
 
-4. Install as a system service (optional):
+4. Install as a service (optional). The files in `systemd/` are templates that the install script fills in. It keeps the `.venv` and `.env` you already made:
    ```
-   # Install the full system (both collector and API)
-   mkdir -p ~/.config/systemd/user/
-   cp systemd/windy-telemetry.service ~/.config/systemd/user/
-   systemctl --user daemon-reload
-   systemctl --user enable windy-telemetry.service
-   systemctl --user start windy-telemetry.service
-   
-   # Or, install only the collector
-   cp systemd/windy-collector.service ~/.config/systemd/user/
-   systemctl --user daemon-reload
-   systemctl --user enable windy-collector.service
-   systemctl --user start windy-collector.service
-   
-   # Or, install only the API server
-   cp systemd/windy-api.service ~/.config/systemd/user/
-   systemctl --user daemon-reload
-   systemctl --user enable windy-api.service
-   systemctl --user start windy-api.service
+   bash install.sh
    ```
 
 ## System Requirements
@@ -85,6 +71,8 @@ If you prefer to install manually:
 - Network connectivity for API access
 
 ## Systemd Service Management
+
+These commands are for the default install. With `--collector` or `--api` the service is called `windy-collector.service` or `windy-api.service`. With `--system`, use `sudo systemctl` and `sudo journalctl` without `--user`.
 
 ### Check Service Status
 
@@ -130,5 +118,5 @@ If sensor readings fail:
 
 If the service fails to start:
 - Check logs with `journalctl --user -u windy-telemetry.service`
-- Verify the path to Python in the service file matches your installation
+- If you moved the project folder, run `install.sh` again
 - Make sure all dependencies are installed correctly 
