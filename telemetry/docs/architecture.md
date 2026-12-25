@@ -94,7 +94,11 @@ CREATE TABLE sensor_readings (
     wind_direction TEXT
     wind_speed REAL,
 )
+
+CREATE INDEX idx_sensor_readings_timestamp ON sensor_readings (timestamp)
 ```
+
+The timestamps are in UTC.
 
 ### sensors Table
 
@@ -168,7 +172,7 @@ The system is designed for easy extension:
 - **Resource Usage**
   - CPU: Minimal (mainly during data collection and API requests)
   - Memory: Small footprint (~50MB typical)
-  - Storage: ~10KB per day per sensor (typical)
+  - Storage: ~120KB per day per sensor at 1-minute intervals (about 45MB per year); nothing is deleted automatically
 
 ## Limitations
 

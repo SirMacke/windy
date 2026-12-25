@@ -37,8 +37,9 @@ def save_sensor_reading(conn, sensor_type, data):
     VALUES ({', '.join(placeholders)})
     '''
     
-    cursor.execute(query, query_values)
-    conn.commit()
+    # Commits, or rolls back if the insert fails, so that the database is never left locked
+    with conn:
+        cursor.execute(query, query_values)
     
     return cursor.lastrowid
 
@@ -86,8 +87,8 @@ def get_readings_by_timerange(conn, start_time, end_time, sensor_type=None):
     
     Args:
         conn: SQLite connection
-        start_time: Start timestamp
-        end_time: End timestamp
+        start_time: Start timestamp in UTC, as stored: "YYYY-MM-DD HH:MM:SS"
+        end_time: End timestamp, in the same format
         sensor_type: Optional filter by sensor type
     
     Returns:
